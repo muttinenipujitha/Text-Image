@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>GenAI Text-to-Image (Realtime demo)</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background:#f6f8fb; color:#111; }
+    .card { background:white; padding:16px; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,0.06); max-width:800px; margin:auto;}
+    textarea { width:100%; height:80px; font-size:16px; padding:8px; }
+    button { padding:10px 14px; font-size:16px; border-radius:8px; cursor:pointer; }
+    img { max-width:100%; border-radius:6px; display:block; margin-top:12px; }
+    .row { display:flex; gap:12px; align-items:center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>GenAI Text-to-Image — Realtime Demo</h2>
+    <p>Type a prompt and either press Generate or use the Realtime button for WebSocket streaming.</p>
+    <textarea id="prompt">A futuristic city at sunset, neon lights, cinematic</textarea>
+    <div class="row">
+      <button id="gen">Generate (HTTP)</button>
+      <button id="wsStart">Start Realtime (WebSocket)</button>
+      <button id="wsStop" disabled>Stop Realtime</button>
+      <span id="status" style="margin-left:12px;color:gray"></span>
+    </div>
+    <div id="imageWrap">
+      <p><em>Result will appear below:</em></p>
+      <img id="out" src="" alt="Generated image will appear here" />
+    </div>
+  </div>
+
+<script>
+const genBtn = document.getElementById('gen');
+const out = document.getElementById('out');
+const promptEl = document.getElementById('prompt');
+const status = document.getElementById('status');
+let ws = null;
+genBtn.onclick = async () => {
+  status.textContent = 'Generating…';
+  const resp = await fetch('/generate', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({prompt: promptEl.value})
+  });
+  const data = await resp.json();
+  out.src = 'data:image/png;base64,' + data.image_b64;
+  status.textContent = 'Done (HTTP)';
+};
+
+document.getElementById('wsStart').onclick = () => {
+  if (ws) return;
+  status.textContent = 'Connecting WebSocket…';
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/generate');
+  ws.onopen = () => {
+    status.textContent = 'Realtime connected';
+    document.getElementById('wsStart').disabled = true;
+    document.getElementById('wsStop').disabled = false;
+    // send initial prompt
+    ws.send(JSON.stringify({prompt: promptEl.value}));
+  };
+  ws.onmessage = (ev) => {
+    const data = JSON.parse(ev.data);
+    out.src = 'data:image/png;base64,' + data.image_b64;
+    status.textContent = 'Image received (WebSocket)';
+  };
+  ws.onclose = () => {
+    status.textContent = 'Realtime disconnected';
+    ws = null;
+    document.getElementById('wsStart').disabled = false;
+    document.getElementById('wsStop').disabled = true;
+  };
+};
+
+document.getElementById('wsStop').onclick = () => {
+  if (ws) {
+    ws.close();
+  }
+};
+</script>
+</body>
+</html>
